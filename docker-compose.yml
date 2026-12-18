@@ -1,0 +1,25 @@
+# Banco de dados do projeto: PostgreSQL 17 com a extensão PostGIS (mapas).
+# Subir:   docker compose up -d
+# Parar:   docker compose down        (os dados ficam guardados no volume)
+# Apagar tudo, inclusive os dados:  docker compose down -v
+services:
+  banco:
+    image: postgis/postgis:17-3.5
+    container_name: mapa-morada-banco
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${BANCO_NOME}
+      POSTGRES_USER: ${BANCO_USUARIO}
+      POSTGRES_PASSWORD: ${BANCO_SENHA}
+    ports:
+      - "${BANCO_PORTA}:5432"
+    volumes:
+      - dados_banco:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${BANCO_USUARIO} -d ${BANCO_NOME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  dados_banco:

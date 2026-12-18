@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: mapamorada
+  # Lê as variáveis do arquivo .env da raiz do projeto (BANCO_NOME, BANCO_USUARIO, BANCO_SENHA, BANCO_PORTA).
+  config:
+    import: optional:file:../.env[.properties]
+  datasource:
+    url: jdbc:postgresql://localhost:${BANCO_PORTA:5432}/${BANCO_NOME:mapa_morada}
+    username: ${BANCO_USUARIO:morada}
+    password: ${BANCO_SENHA}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none   # quem cria e muda tabelas é o Flyway, nunca o Hibernate
+  flyway:
+    # As migrações ficam na raiz do projeto, em banco/migracoes (a API roda dentro de mapamorada-api).
+    locations: filesystem:../banco/migracoes
