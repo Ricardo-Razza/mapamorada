@@ -1,0 +1,5 @@
+# Perfil de desenvolvimento (e o padrao): alem das migracoes, carrega os dados de teste de banco/dados-dev.
+# Em producao esse perfil nao e usado, entao os dados de teste nunca chegam la.
+spring:
+  flyway:
+    locations: filesystem:../banco/migracoes,filesystem:../banco/dados-dev

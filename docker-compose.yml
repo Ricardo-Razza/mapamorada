@@ -8,15 +8,16 @@ services:
     container_name: mapa-morada-banco
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${BANCO_NOME}
-      POSTGRES_USER: ${BANCO_USUARIO}
-      POSTGRES_PASSWORD: ${BANCO_SENHA}
+      # Os valores depois de ":-" valem quando nao existe .env: funciona sem configurar nada (so para desenvolvimento).
+      POSTGRES_DB: ${BANCO_NOME:-mapa_morada}
+      POSTGRES_USER: ${BANCO_USUARIO:-morada}
+      POSTGRES_PASSWORD: ${BANCO_SENHA:-morada_dev}
     ports:
-      - "${BANCO_PORTA}:5432"
+      - "${BANCO_PORTA:-5432}:5432"
     volumes:
       - dados_banco:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${BANCO_USUARIO} -d ${BANCO_NOME}"]
+      test: ["CMD-SHELL", "pg_isready -U ${BANCO_USUARIO:-morada} -d ${BANCO_NOME:-mapa_morada}"]
       interval: 10s
       timeout: 5s
       retries: 5
