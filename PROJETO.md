@@ -34,6 +34,17 @@ Este arquivo explica o projeto para quem não conhece Postgres/PostGIS: o que ca
 | `consentimentos` | LGPD: quem aceitou o quê, em qual versão, com qual base legal e quando. |
 | `auditoria_acesso_contatos` | LGPD: registro de quem abriu dados de contato. |
 
+### Ajuste do V1 antes da primeira execução (18/12/2026)
+
+O V1 ainda não tinha rodado em nenhum banco (Docker nem estava aberto), então foi corrigido em vez de criar um V2. **Depois que o V1 rodar pela primeira vez, ele não se edita mais: qualquer mudança vira V2.** O que mudou e por quê:
+
+- **Enums viraram `VARCHAR` com `CHECK`** (papel, canal, situação do imóvel). O Postgres tem um tipo `ENUM` próprio, mas o Hibernate sofre para ler. Com `VARCHAR` + `CHECK` o banco continua recusando valores inválidos, e no Java basta `@Enumerated(EnumType.STRING)` com `@JdbcTypeCode(SqlTypes.VARCHAR)`.
+- **`imoveis`:** novas colunas `tipo` (casa, apartamento, terreno, comercial, outro), `banheiros`, `vagas` (a busca filtra por elas) e `removido_em` (exclusão lógica: o imóvel "apagado" só ganha uma data e some das consultas, o que preserva contatos e histórico). Novo índice por `imobiliaria_id`, porque a regra de dono filtra por ele.
+- **`fotos_imovel`:** coluna `capa`, com índice único parcial que garante no máximo uma capa por imóvel.
+- **`contatos`:** coluna `situacao` (NOVO, EM_ATENDIMENTO, RESPONDIDO), usada na fila do painel.
+- **`ddl-auto: validate`** no `application.yaml`: o Hibernate não cria nem altera nada; só confere, ao subir, se as entidades batem com as tabelas. Se Eduardo errar o nome de uma coluna, a API nem sobe e a mensagem diz qual.
+- **Limite de imóveis por plano** fica de fora: depende de "Definir os planos" e entra em migração própria.
+
 Ainda falta (próximos passos): prazo de retenção e rotina de exclusão/anonimização, exportação dos dados do titular, favoritos, buscas salvas, visitas, planos das imobiliárias.
 
 **Fotos no banco:** funciona, mas o banco e os backups crescem rápido. Por isso: converter para WebP, limitar tamanho e número, guardar miniatura e acessar sempre por uma interface de armazenamento no backend, para poder mover as fotos depois sem reescrever o sistema.
@@ -54,12 +65,23 @@ Ainda falta (próximos passos): prazo de retenção e rotina de exclusão/anonim
 
 Na VPS da Hostinger o caminho é o mesmo (Docker + este `docker-compose.yml`). Não abra a porta 5432 para a internet: acesse o DBeaver por túnel SSH. Passo a passo detalhado será escrito quando formos subir a VPS.
 
+## Um banco por PC, igual nos dois (18/12/2026)
+
+A API roda no PC do Ricardo e no do Eduardo, cada um com o **seu** Postgres no Docker. Para os dois ficarem idênticos sem esforço:
+
+- **Zero configuração:** o `docker-compose.yml` e o `application.yaml` têm os mesmos valores padrão (banco `mapa_morada`, usuário `morada`, senha de desenvolvimento `morada_dev`, porta 5432). O `.env` é opcional e só serve para mudar algo, como a porta. Isso é seguro porque o banco só escuta no próprio PC; em produção a senha vem do ambiente e é outra.
+- **Um comando:** `.\scripts\iniciar-banco.ps1` confere se o Docker está aberto, sobe o banco e espera ficar saudável. Com `-Zerar` apaga o volume e recomeça.
+- **Mesmas tabelas:** o Flyway aplica `banco/migracoes/V*.sql` ao subir a API. Quem puxar uma migração nova da `main` só precisa rodar a API de novo. Se um arquivo antigo foi editado (só acontece até o V1 ser publicado), o Flyway reclama de checksum: rode com `-Zerar`.
+- **Mesmos dados de teste:** `banco/dados-dev/R__dados_de_teste.sql` é uma migração *repetível* (`R__`, sem número). Só roda no perfil `dev`, que é o padrão local (`application-dev.yaml`), e nunca em produção. Cria a imobiliária de teste de id 1 (o `ImobiliariaAtual` da API usa esse id até o login existir), os termos de teste da LGPD, três bairros e quatro imóveis de exemplo em Imbé. Por não ter número, os dois podem editar esse arquivo sem disputar `V2`, `V3`. Tudo nele usa `ON CONFLICT DO NOTHING`, então rodar duas vezes não duplica nada.
+- **Regra de migração:** uma migração versionada (`V2__...`) nunca é editada depois de ir para a `main`; antes de criar uma, olhar o último número na `main` e avisar o outro.
+
 ## Estrutura de pastas
 
 ```
 house-map/
 ├─ README.md   PROJETO.md   docker-compose.yml   .env.example   .gitignore
-├─ banco/migracoes/   (V1__base.sql ...)
+├─ banco/migracoes/   (V1__base.sql ...)   banco/dados-dev/ (dados de teste, só no perfil dev)
+├─ scripts/           (iniciar-banco.ps1)
 ├─ identidade/        (favicon, casinha 3D e o logo de teste "LUGARE", que não vale)
 ├─ mapamorada-api/    (Java 25 + Spring Boot 4 + Flyway)
 ├─ mapamorada-front/  (Angular 22 com SSR, um app só)
@@ -104,3 +126,23 @@ mapamorada-front/src/app/
 - **`ConfiguracaoSeguranca`:** libera todas as rotas **só para desenvolvimento**. Sem ela, o Spring Security bloqueia tudo. Vai ser trocada pelo login com papéis antes de publicar.
 - **`SaudeController`:** rota `/api/saude`, só para ver se a API subiu.
 - **Front:** `styles.scss` guarda a paleta fixa como variáveis CSS (`--azul`, `--verde`...), com modo escuro por `data-tema="escuro"`. `index.html` em português, com favicon e fontes. Pastas `compartilhado`, `nucleo`, `publico` e `painel` criadas dentro de `src/app`.
+
+## Divisão de trabalho (18/12/2026)
+
+Duas pessoas no mesmo Trello (https://trello.com/b/rJi78Sj8/mapa-morada). A etiqueta no cartão diz o dono: **Ricardo** ou **Eduardo**. A coluna **Backlog Eduardo** guarda as tarefas dele.
+
+**Ricardo** (base e o que os outros usam): repositório Git e regras, ambiente rodando, login e permissões (usuários, imobiliárias), painel do administrador (só ele cria contas de cliente), banco restante e LGPD (retenção, exportação, exclusão), componente de mapa MapLibre e mapa OSM/PMTiles, todas as telas (públicas e do painel), layout e tokens, planos, deploy, domínio.
+Pastas: `api/.../usuario`, `imobiliaria`, `configuracao`; TODO o front (`compartilhado/`, `nucleo/`, `publico/`, `painel/`), incluindo as telas de lista, cadastro/edição de imóvel, contatos recebidos e página do imóvel.
+
+**Eduardo** (só a API, nenhuma tela): entidades JPA (imóvel, foto, contato), API de CRUD com DTOs, validação e situação (RASCUNHO, PUBLICADO, PAUSADO, VENDIDO, ALUGADO), regra de que a imobiliária só mexe nos próprios imóveis, upload de fotos (WebP, miniatura, limites), API de busca por área do mapa com filtros, API de contatos (WhatsApp, e-mail, sistema) com auditoria, e testes dessas partes.
+Pastas: `mapamorada-api/.../imovel`, `foto`, `contato`. Não mexe no front; o Ricardo consome a API dele.
+
+**Regras para trabalhar em dupla**
+1. Uma branch por cartão; pull request revisado pelo outro; nunca commitar direto na `main`.
+2. Migrações do banco: antes de criar `V2__`, `V3__`..., ver o último número na `main` e avisar o outro, para não haver dois arquivos com o mesmo número.
+3. Primeiro combinar o contrato da API (rotas e DTOs) e escrever aqui embaixo; depois codar.
+4. Enquanto o login do Ricardo não existe, o Eduardo usa um id de imobiliária fixo de teste, isolado em um único lugar para trocar depois.
+5. Tudo que for feito é explicado neste arquivo (o que é, por que existe, como funciona) e registrado no segundo cérebro.
+
+### Contrato da API de imóveis
+(a preencher pelos dois no cartão "Combinar o contrato da API de imóveis")

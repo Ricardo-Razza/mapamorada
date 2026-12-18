@@ -3,10 +3,9 @@
 
 CREATE EXTENSION IF NOT EXISTS postgis;
 
+-- Enums do Java ficam como VARCHAR com CHECK (padrão dos meus projetos): evita o tipo ENUM
+-- nativo do Postgres, que dá trabalho no Hibernate. No Java: @Enumerated(STRING) + @JdbcTypeCode(SqlTypes.VARCHAR).
 -- Papéis: comprador se cadastra sozinho; os outros três só o administrador cria.
-CREATE TYPE papel_usuario AS ENUM ('COMPRADOR', 'CORRETOR', 'IMOBILIARIA', 'ADMINISTRADOR');
-CREATE TYPE canal_contato AS ENUM ('WHATSAPP', 'EMAIL', 'SISTEMA');
-CREATE TYPE situacao_imovel AS ENUM ('RASCUNHO', 'PUBLICADO', 'PAUSADO', 'VENDIDO', 'ALUGADO');
 
 -- Multicidade: tudo pertence a uma cidade. Imbé é a primeira linha.
 CREATE TABLE cidades (
@@ -38,7 +37,8 @@ CREATE TABLE imobiliarias (
 
 CREATE TABLE usuarios (
     id             BIGSERIAL PRIMARY KEY,
-    papel          papel_usuario NOT NULL DEFAULT 'COMPRADOR',
+    papel          VARCHAR(20) NOT NULL DEFAULT 'COMPRADOR'
+                   CHECK (papel IN ('COMPRADOR', 'CORRETOR', 'IMOBILIARIA', 'ADMINISTRADOR')),
     imobiliaria_id BIGINT REFERENCES imobiliarias(id),
     nome           TEXT NOT NULL,
     email          TEXT NOT NULL UNIQUE,
@@ -57,12 +57,18 @@ CREATE TABLE imoveis (
     imobiliaria_id      BIGINT NOT NULL REFERENCES imobiliarias(id),
     titulo              TEXT NOT NULL,
     descricao           TEXT,
-    finalidade          TEXT NOT NULL CHECK (finalidade IN ('VENDA', 'ALUGUEL')),
+    finalidade          VARCHAR(10) NOT NULL CHECK (finalidade IN ('VENDA', 'ALUGUEL')),
+    tipo                VARCHAR(20) NOT NULL DEFAULT 'CASA'
+                        CHECK (tipo IN ('CASA', 'APARTAMENTO', 'TERRENO', 'COMERCIAL', 'OUTRO')),
     preco               NUMERIC(14,2),
     quartos             SMALLINT,
+    banheiros           SMALLINT,
+    vagas               SMALLINT,
     area_m2             NUMERIC(10,2),
-    situacao            situacao_imovel NOT NULL DEFAULT 'RASCUNHO',
+    situacao            VARCHAR(20) NOT NULL DEFAULT 'RASCUNHO'
+                        CHECK (situacao IN ('RASCUNHO', 'PUBLICADO', 'PAUSADO', 'VENDIDO', 'ALUGADO')),
     localizacao         GEOGRAPHY(Point, 4326),
+    removido_em         TIMESTAMPTZ,   -- exclusão lógica: preenchido = imóvel apagado, some de todas as consultas
     -- Origem: cadastro manual agora; importação de outros sistemas depois.
     origem              TEXT NOT NULL DEFAULT 'MANUAL',
     codigo_externo      TEXT,
@@ -74,12 +80,14 @@ CREATE TABLE imoveis (
 -- Índice espacial: faz a busca "imóveis dentro deste pedaço do mapa" ser rápida.
 CREATE INDEX idx_imoveis_localizacao ON imoveis USING GIST (localizacao);
 CREATE INDEX idx_imoveis_cidade_situacao ON imoveis (cidade_id, situacao);
+CREATE INDEX idx_imoveis_imobiliaria ON imoveis (imobiliaria_id);
 
 -- Fotos no próprio banco (decisão do projeto). WebP + miniatura separada.
 CREATE TABLE fotos_imovel (
     id         BIGSERIAL PRIMARY KEY,
     imovel_id  BIGINT NOT NULL REFERENCES imoveis(id) ON DELETE CASCADE,
     ordem      SMALLINT NOT NULL DEFAULT 0,
+    capa       BOOLEAN NOT NULL DEFAULT FALSE,
     tipo_mime  TEXT NOT NULL DEFAULT 'image/webp',
     conteudo   BYTEA NOT NULL,
     miniatura  BYTEA NOT NULL,
@@ -87,19 +95,24 @@ CREATE TABLE fotos_imovel (
     criada_em  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX idx_fotos_imovel ON fotos_imovel (imovel_id, ordem);
+-- No máximo uma foto de capa por imóvel.
+CREATE UNIQUE INDEX uq_foto_capa_por_imovel ON fotos_imovel (imovel_id) WHERE capa;
 
 -- Contatos do comprador com a imobiliária. Um canal por contato.
 CREATE TABLE contatos (
     id           BIGSERIAL PRIMARY KEY,
     imovel_id    BIGINT NOT NULL REFERENCES imoveis(id),
     usuario_id   BIGINT REFERENCES usuarios(id),
-    canal        canal_contato NOT NULL,
+    canal        VARCHAR(10) NOT NULL CHECK (canal IN ('WHATSAPP', 'EMAIL', 'SISTEMA')),
+    situacao     VARCHAR(20) NOT NULL DEFAULT 'NOVO'
+                 CHECK (situacao IN ('NOVO', 'EM_ATENDIMENTO', 'RESPONDIDO')),
     nome         TEXT,
     email        TEXT,
     telefone     TEXT,
     mensagem     TEXT,
     criado_em    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE INDEX idx_contatos_imovel ON contatos (imovel_id, situacao);
 
 -- LGPD ---------------------------------------------------------------
 CREATE TABLE versoes_termos (

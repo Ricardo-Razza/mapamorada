@@ -102,9 +102,19 @@ mapa-morada/
   docs/               diagramas do Excalidraw (em português)
 ```
 
-## Como rodar (a preencher)
+## Como rodar (cada pessoa no seu PC)
 
-Será preenchido conforme o código for criado: subir o banco com Docker Compose, rodar o backend e abrir o app Angular.
+Cada PC tem o **próprio banco local**, criado do zero pelas mesmas migrações (`banco/migracoes`) e com os mesmos dados de teste (`banco/dados-dev`). Nada é compartilhado pela rede.
+
+1. Abra o **Docker Desktop** e espere ficar verde.
+2. Na raiz do projeto: `.\scripts\iniciar-banco.ps1` (não precisa criar `.env`; os padrões já funcionam).
+3. API: `cd mapamorada-api` e `.\mvnw spring-boot:run`. O Flyway cria as tabelas e carrega os dados de teste. Teste: http://localhost:8080/api/saude
+4. Front (quem for mexer nele): `cd mapamorada-front` e `npm start`, em http://localhost:4200.
+
+Recomeçar do zero neste PC (migração nova de outra pessoa, dados bagunçados): `.\scripts\iniciar-banco.ps1 -Zerar`.
+Erro "release version 25 not supported" no Maven? O `JAVA_HOME` aponta para um JDK mais antigo. Na janela atual do PowerShell: `$env:JAVA_HOME="C:\Program Files\Microsoft\jdk-25.0.5.21-hotspot"` (ajuste para o caminho do seu JDK 25).
+Porta 8080 ocupada por outro programa (ex.: outro contêiner Docker)? Rode a API em outra porta: `$env:SERVER_PORT=8081` antes do `.\mvnw spring-boot:run`.
+Porta 5432 ocupada por um PostgreSQL do Windows? Copie `.env.example` para `.env` e troque `BANCO_PORTA` para `5433`.
 
 ## Licença e créditos
 

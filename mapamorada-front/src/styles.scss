@@ -1,0 +1,38 @@
+/*
+  Paleta fixa do Mapa Morada. Não inventar cores fora desta lista.
+  Azul age (ação, seleção); verde confirma (status, sucesso).
+*/
+:root {
+  --azul: #1B74C0;
+  --azul-destaque: #3B93E0;
+  --verde: #2F7A3A;
+  --verde-ilustrativo: #6DBE4B;
+  --fundo: #F2F7FB;
+  --superficie: #FDFEFF;
+  --texto: #12202C;
+
+  --fonte-titulo: 'Bricolage Grotesque', system-ui, sans-serif;
+  --fonte-texto: 'Geist', system-ui, sans-serif;
+  --fonte-numeros: 'Geist Mono', ui-monospace, monospace;
+}
+
+/* Modo escuro: ligado com <html data-tema="escuro"> */
+:root[data-tema='escuro'] {
+  --fundo: #0D1722;
+  --superficie: #142231;
+  --texto: #E8F1F8;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--fundo);
+  color: var(--texto);
+  font-family: var(--fonte-texto);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 { font-family: var(--fonte-titulo); letter-spacing: -0.02em; }
